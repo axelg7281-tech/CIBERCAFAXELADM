@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración de Cyber Café (Versión Local)</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Configuración de la fuente Inter */
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #e2e8f0; /* Slate 200 para contraste suave */ 
+        }
+        /* Estilos base para la tarjeta de la computadora: Fondo blanco con borde de color */
+        .computer-card {
+            transition: all 0.3s ease-in-out;
+            cursor: pointer;
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba{0, 0, 0, 0.05}; /* Sombra suave */
+            background-color: #ffffff;
+        }
+
+        /* Colores de Estado Mejorados (basados en el borde) */
+        .occupied-style {
+            border: 3px solid #ef4444; /* Red 500 */
+        }
+        .free-style {
+            border: 3px solid #10b981; /* Green 500 */
+        }
+        .locked-style {
+            border: 3px solid #f97316; /* Orange 600 */
+        }
+        .computer-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba{0, 0, 0, 0.1};
+        }
+
+        /* Estilo para ocultar y mostrar el modal */
+        .modal-hidden {
+            opacity: 0;
+            pointer-events: none;
+            display: none; /* Asegura que no estorbe */
+        }
+        .modal-visible {
+            opacity: 1;
+            pointer-events: auto;
+            display: flex;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+
+    <div class="max-w-7xl mx-auto bg-white p-6 md:p-10 rounded-2xl shadow-xl">
+        <div id="status-message" class="p-4 mb-4 rounded-lg text-sm font-medium bg-blue-100 text-blue-800" role="alert">
+            <strong>MODO LOCAL:</strong> Esta versión utiliza el almacenamiento interno de tu navegador (`localStorage`). El estado no se comparte.
+        </div>
+        
+        <h1 class="text-4xl font-extrabold text-indigo-700 mb-2 border-b pb-2">
+            Control de Cyber Café
+        </h1>
+        <p class="text-lg text-gray-600 mb-8">
+            Tarifa PC: <span class="font-semibold text-indigo-600">$12.50</span> por hora.
+        </p>
+
+        <!-- Contenedor para las tarjetas de las computadoras -->
+        <div id="computers-container" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+            <!-- Las tarjetas de las computadoras se insertarán aquí por JavaScript -->
+        </div>
+
+        <!-- SECCIÓN DE HISTORIAL DE TRANSACCIONES -->
+        <div class="mt-10 pt-8 border-t border-gray-200">
+            <h2 class="text-3xl font-extrabold text-gray-800 mb-6">
+                Historial de Impresiones Recientes
+            </h2>
+            <!-- Contenedor del Historial de Impresiones -->
+            <div id="transaction-history-container" class="space-y-3">
+                <!-- El historial se insertará aquí por JavaScript -->
+            </div>
+        </div>
+        
+        <!-- Modal para Iniciar/Detener/Bloquear Sesión y Ver Costo -->
+        <div id="session-modal" class="fixed inset-0 bg-gray-900 bg-opacity-70 flex items-center justify-center p-4 z-50 transition-opacity duration-300 modal-hidden">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 space-y-6 transform transition-transform duration-300 scale-95" id="modal-content">
+                <h2 id="modal-title" class="text-2xl font-bold text-gray-900 border-b pb-3"></h2>
+
+                <!-- Controles de Sesión PC (Visibles por defecto) -->
+                <div id="pc-controls-container" class="space-y-4">
+                    
+                    <!-- Controles de Impresión (Botón siempre visible, el contenido es dinámico) -->
+                    <button id="open-print-btn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 rounded-lg shadow-md transition duration-150 flex items-center justify-center space-x-2">
+                        <span class="text-xl">🖨️</span>
+                        <span>Registrar Impresión</span>
+                    </button>
+                    
+                    <!-- Controles de Sesión OCUPADA -->
+                    <div id="occupied-controls" class="space-y-4 hidden border-t pt-4">
+                        <div class="flex justify-between items-center bg-gray-100 p-4 rounded-lg">
+                            <p class="text-lg text-gray-700 font-medium">Tiempo en uso:</p>
+                            <p id="time-display" class="text-3xl md:text-4xl font-mono font-extrabold text-red-600">00:00:00</p>
+                        </div>
+
+                        <div class="flex justify-between items-center bg-green-50 p-4 rounded-lg">
+                            <p class="text-lg text-gray-700 font-medium">Costo acumulado (PC):</p>
+                            <p id="cost-display" class="text-3xl md:text-4xl font-mono font-extrabold text-green-700">$0.00</p>
+                        </div>
+                        
+                        <!-- Costo de impresión acumulado durante la sesión -->
+                        <div class="flex justify-between items-center bg-yellow-50 p-4 rounded-lg">
+                            <p class="text-lg text-gray-700 font-medium">Impresión acumulada:</p>
+                            <p id="session-print-cost-display" class="text-xl font-mono font-extrabold text-yellow-800">$0.00</p>
+                        </div>
+
+                        <button id="stop-session-btn" class="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg shadow-md transition duration-150 flex items-center justify-center space-x-2">
+                            <span class="text-xl">🛑</span>
+                            <span>Detener Sesión y Cobrar</span>
+                        </button>
+                    </div>
+
+                    <!-- Controles de Sesión LIBRE o BLOQUEADA -->
+                    <div id="free-or-locked-controls" class="space-y-4 hidden border-t pt-4">
+                        <p id="pc-status-message" class="text-lg font-medium"></p>
+                        
+                        <!-- Botones de Acción Principal -->
+                        <div class="flex flex-col space-y-3">
+                            <button id="start-session-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg shadow-md transition duration-150 flex items-center justify-center space-x-2 disabled:bg-gray-400">
+                                <span class="text-xl">▶️</span>
+                                <span>Iniciar Sesión (Prender)</span>
+                            </button>
+                            
+                            <button id="lock-unlock-btn" class="w-full py-3 rounded-lg shadow-md transition duration-150 font-semibold flex items-center justify-center space-x-2">
+                                <span id="lock-icon" class="text-xl">🔒</span>
+                                <span id="lock-text">Bloquear PC</span>
+                            </button>
+                        </div>
+                    </div>
+                </div> <!-- Fin pc-controls-container -->
+                
+                <!-- Controles de IMPRESIÓN (Se ocultan y muestran según el flujo) -->
+                <div id="print-controls" class="space-y-4 hidden p-4 border border-blue-200 rounded-lg">
+                    <h3 class="text-xl font-bold text-blue-700">Cobro de Impresión</h3>
+                    
+                    <!-- TIPO DE IMPRESIÓN -->
+                    <div>
+                        <label for="print-type-select" class="block text-sm font-medium text-gray-700">🌈 Tipo de Impresión:</label>
+                        <select id="print-type-select" 
+                                class="mt-1 block w-full pl-3 pr-3 py-2 border-gray-300 rounded-md font-semibold"
+                                onchange="window.calculatePrintTotalInModal()">
+                            <option value="B/N">Blanco y Negro ($1.00)</option>
+                            <option value="Color">Color ($2.00)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="quantity-input" class="block text-sm font-medium text-gray-700">📄 Cantidad de Copias:</label>
+                        <input type="number" id="quantity-input" min="1" value="1" 
+                               class="mt-1 block w-full pl-3 pr-3 py-2 border-gray-300 rounded-md font-mono"
+                               oninput="window.calculatePrintTotalInModal()">
+                    </div>
+                    
+                    <!-- CAMPO DE DESCRIPCIÓN -->
+                    <div>
+                        <label for="description-input" class="block text-sm font-medium text-gray-700">📝 Descripción (Reporte, Tarea, etc.):</label>
+                        <input type="text" id="description-input" maxlength="50" placeholder="Ej: Tarea de Español"
+                               class="mt-1 block w-full pl-3 pr-3 py-2 border-gray-300 rounded-md">
+                    </div>
+
+                    <div class="flex justify-between items-center bg-indigo-100 p-3 rounded-lg">
+                        <span class="font-medium text-indigo-800">Total a Cobrar:</span>
+                        <span id="print-cost-total" class="text-3xl font-mono font-extrabold text-indigo-800">$1.00</span>
+                    </div>
+
+                    <button id="confirm-print-btn" onclick="window.registerPrintTransactionAndShowMessage()" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg">
+                        ✅ Confirmar Cobro e Imprimir
+                    </button>
+                    <button onclick="window.showPCControls()" class="w-full text-gray-600 hover:text-gray-800 py-2">
+                        ← Volver a Controles PC
+                    </button>
+                </div>
+
+                <!-- Mensaje de "IMPRIMIENDO" -->
+                <div id="printing-message" class="space-y-4 hidden p-6 border-l-4 border-yellow-500 rounded-r-lg bg-yellow-50 text-center">
+                    <div class="text-6xl animate-pulse">🖨️</div>
+                    <h3 class="text-2xl font-bold text-yellow-800">¡IMPRIMIENDO!</h3>
+                    <p class="text-lg text-yellow-700">Cobro registrado: <span id="final-print-cost" class="font-bold"></span></p>
+                    <p class="text-sm text-gray-600">Volviendo a los controles de PC en 3 segundos...</p>
+                </div>
+                
+                <div class="flex justify-end pt-2 border-t mt-4">
+                    <button id="close-modal-btn" class="text-gray-600 hover:text-gray-800 font-medium py-2 px-4 rounded-lg transition duration-150">
+                        Cerrar Modal
+                    </button>
+                </div>
+
+                <!-- Vista de Cobro PC (Ticket Final - SUMA DE TODO) -->
+                <div id="checkout-view" class="space-y-4 hidden p-4 border-l-4 border-blue-500 rounded-r-lg bg-blue-50">
+                    <h3 class="text-xl font-bold text-blue-700 flex items-center space-x-2">
+                         <span class="text-2xl">🧾</span>
+                         <span>Ticket de Cobro (Final)</span>
+                    </h3>
+                    
+                    <div class="text-lg">
+                        <span class="font-semibold text-gray-600">Tiempo Total PC:</span> 
+                        <span id="checkout-time" class="font-mono font-bold text-gray-800"></span>
+                    </div>
+
+                    <!-- DETALLE DE COSTOS -->
+                    <div id="checkout-print-detail" class="text-lg pt-2">
+                        <!-- Detalles de Renta e Impresión aquí -->
+                    </div>
+
+                    <!-- GRAN TOTAL -->
+                    <div class="flex justify-between items-center pt-4 border-t border-gray-300">
+                        <span class="text-xl font-bold text-gray-900">GRAN TOTAL:</span>
+                        <span id="grand-total-cost" class="font-mono text-4xl font-extrabold text-green-700">$0.00</span>
+                    </div>
+                    
+                    <p class="text-sm text-gray-500 mt-2">Sesión finalizada y PC marcada como LIBRE.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTES Y ESTADO GLOBAL ---
+        const HOURLY_RATE = 12.50; 
+        const NUM_COMPUTERS = 10;
+        const MILLISECONDS_PER_HOUR = 3600000;
+        
+        // Tarifas definidas (Blanco y Negro por defecto al cargar)
+        const PRINT_PRICES = {
+            'B/N': 1.00,
+            'Color': 2.00
+        };
+        
+        const LOCAL_STORAGE_KEY_COMPUTERS = 'cybercafe_computer_states_v4'; 
+        const LOCAL_STORAGE_KEY_PRINT_HISTORY = 'cybercafe_print_history_v4'; 
+
+        let computerStates = {};
+        let printHistory = [];
+        let timers = {};
+        let currentComputerId = null;
+
+        // --- MANEJO DE ALMACENAMIENTO LOCAL (localStorage) ---
+        
+        const saveState = () => {
+            localStorage.setItem(LOCAL_STORAGE_KEY_COMPUTERS, JSON.stringify(computerStates));
+            localStorage.setItem(LOCAL_STORAGE_KEY_PRINT_HISTORY, JSON.stringify(printHistory));
+        };
+
+        const loadAndInitializeState = () => {
+            const savedComputers = localStorage.getItem(LOCAL_STORAGE_KEY_COMPUTERS);
+            const savedHistory = localStorage.getItem(LOCAL_STORAGE_KEY_PRINT_HISTORY);
+
+            if (savedComputers) {
+                computerStates = JSON.parse(savedComputers);
+            } else {
+                // Inicialización base
+                for (let i = 1; i <= NUM_COMPUTERS; i++) {
+                    computerStates[i] = { 
+                        id: i, 
+                        status: 'free', 
+                        startTime: null, 
+                        sessionPrintCost: 0.00 // Inicia en cero
+                    };
+                }
+            }
+
+            // Asegurar que todas las PCs tengan el campo sessionPrintCost al cargar
+            for (let i = 1; i <= NUM_COMPUTERS; i++) {
+                if (!computerStates[i] || typeof computerStates[i].sessionPrintCost === 'undefined') {
+                    computerStates[i] = { 
+                        ...computerStates[i], 
+                        sessionPrintCost: 0.00 
+                    };
+                }
+            }
+
+            if (savedHistory) {
+                printHistory = JSON.parse(savedHistory);
+            }
+            
+            // Reanudar temporizadores
+            for (let id in computerStates) {
+                const state = computerStates[id];
+                if (state.status === 'occupied' && state.startTime) {
+                    startTimer(state.id, state.startTime);
+                }
+            }
+
+            renderComputers();
+            renderPrintHistory();
+        };
+
+        // --- FUNCIONES DE UTILIDAD (Tiempo y Costo) ---
+
+        const msToHMS = (ms) => {
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            const pad = (num) => String(num).padStart(2, '0');
+            return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+        };
+
+        const calculateCost = (ms) => {
+            const hours = ms / MILLISECONDS_PER_HOUR;
+            const cost = hours * HOURLY_RATE;
+            return cost.toFixed(2);
+        };
+
+        // --- RENDERIZADO DE LA UI DE COMPUTADORAS ---
+
+        const createComputerCard = (id, data) => {
+            const status = data.status; 
+            let statusClass, statusText, timeDisplay, emoji, textColorClass;
+
+            switch (status) {
+                case 'occupied':
+                    statusClass = 'occupied-style';
+                    statusText = 'OCUPADA';
+                    emoji = '🔴💻'; 
+                    textColorClass = 'text-red-600';
+                    timeDisplay = `<p class="text-lg font-mono font-bold mt-2 text-gray-900" id="card-time-${id}">--:--:--</p>`;
+                    break;
+                case 'locked':
+                    statusClass = 'locked-style';
+                    statusText = 'BLOQUEADA';
+                    emoji = '🔒';
+                    textColorClass = 'text-orange-600';
+                    timeDisplay = `<p class="text-sm text-gray-500 mt-2">Fuera de servicio</p>`;
+                    break;
+                case 'free':
+                default:
+                    statusClass = 'free-style';
+                    statusText = 'LIBRE';
+                    emoji = '🟢✅'; 
+                    textColorClass = 'text-green-600';
+                    timeDisplay = `<p class="text-sm text-gray-500 mt-2">Lista para iniciar</p>`;
+                    break;
+            }
+
+            return `
+                <div id="computer-${id}" data-id="${id}" class="computer-card ${statusClass} p-5 text-center transform hover:scale-[1.02] shadow-lg">
+                    <div class="text-4xl mb-2">
+                        ${emoji}
+                    </div>
+                    <h3 class="text-3xl font-extrabold text-gray-900">PC ${id}</h3>
+                    <p class="text-xl font-semibold mt-1 ${textColorClass}">
+                        ${statusText}
+                    </p>
+                    ${timeDisplay}
+                </div>
+            `;
+        };
+
+        const renderComputers = () => {
+            const container = document.getElementById('computers-container');
+            let html = '';
+            
+            for (let i = 1; i <= NUM_COMPUTERS; i++) {
+                const state = computerStates[i] || { id: i, status: 'free', startTime: null };
+                html += createComputerCard(i, state);
+            }
+            container.innerHTML = html;
+
+            document.querySelectorAll('.computer-card').forEach(card => {
+                card.onclick = () => openModal(parseInt(card.dataset.id));
+            });
+        };
+
+        // --- MANEJO DEL HISTORIAL DE IMPRESIONES ---
+        
+        const renderPrintHistory = () => {
+            const container = document.getElementById('transaction-history-container');
+            
+            // Mostrar solo los últimos 10 registros
+            const recentHistory = printHistory.slice(-10).reverse(); 
+
+            if (recentHistory.length === 0) {
+                container.innerHTML = `<p class="text-gray-500 italic">No hay registros de impresiones aún.</p>`;
+                return;
+            }
+
+            let html = recentHistory.map(item => `
+                <div class="bg-gray-100 p-3 rounded-lg border border-gray-200 flex justify-between items-center text-sm">
+                    <div class="font-medium">
+                        <span class="font-bold text-blue-700">PC ${item.pcId}</span>: 
+                        ${item.description} (${item.quantity} ${item.printType})
+                    </div>
+                    <div class="text-right">
+                        <span class="font-extrabold text-green-700 text-lg">${item.totalCost}</span>
+                        <div class="text-xs text-gray-500">${item.time}</div>
+                    </div>
+                </div>
+            `).join('');
+
+            container.innerHTML = html;
+        };
+
+        // --- LÓGICA DE IMPRESIÓN EN EL MODAL ---
+
+        window.calculatePrintTotalInModal = () => {
+            const quantityInput = document.getElementById('quantity-input');
+            const typeSelect = document.getElementById('print-type-select');
+            const costDisplay = document.getElementById('print-cost-total');
+            
+            const quantity = parseInt(quantityInput.value) || 0;
+            const selectedType = typeSelect.value;
+            const pricePerCopy = PRINT_PRICES[selectedType] || 0;
+            
+            const total = (quantity * pricePerCopy).toFixed(2);
+            costDisplay.textContent = `$${total}`;
+        };
+
+        // Nueva función: Registra la transacción y MUESTRA el mensaje "Imprimiendo"
+        window.registerPrintTransactionAndShowMessage = () => {
+            const quantityInput = document.getElementById('quantity-input');
+            const descriptionInput = document.getElementById('description-input');
+            const typeSelect = document.getElementById('print-type-select');
+            const costDisplay = document.getElementById('print-cost-total');
+            
+            const quantity = parseInt(quantityInput.value) || 0;
+            let description = descriptionInput.value.trim() || "Sin descripción";
+            const printType = typeSelect.value;
+            const totalCost = costDisplay.textContent; // Ya incluye el '$'
+            const costValue = parseFloat(totalCost.replace('$', '')); // Valor numérico
+
+            if (quantity <= 0) {
+                alert('La cantidad de copias debe ser mayor a cero.');
+                return;
+            }
+
+            // 1. Ocultar todos los controles y mostrar el mensaje de "Imprimiendo"
+            document.getElementById('pc-controls-container').classList.add('hidden');
+            document.getElementById('print-controls').classList.add('hidden');
+            document.getElementById('checkout-view').classList.add('hidden');
+            document.getElementById('printing-message').classList.remove('hidden');
+            
+            // Mostrar el costo final en el mensaje
+            document.getElementById('final-print-cost').textContent = totalCost;
+
+            // 2. Registrar la transacción en el historial
+            const newTransaction = {
+                pcId: currentComputerId,
+                type: 'Impresión',
+                quantity: quantity,
+                description: description,
+                printType: printType,
+                totalCost: totalCost,
+                costValue: costValue, 
+                time: new Date().toLocaleTimeString(),
+                timestamp: Date.now()
+            };
+            printHistory.push(newTransaction);
+            
+            // 3. Acumular el costo de impresión en la PC de la sesión actual
+            computerStates[currentComputerId].sessionPrintCost = parseFloat((computerStates[currentComputerId].sessionPrintCost + costValue).toFixed(2));
+
+            // 4. Guardar estado y actualizar UI
+            saveState();
+            renderPrintHistory();
+            
+            // 5. Temporizador para volver a los controles de PC
+            setTimeout(() => {
+                window.showPCControls();
+                document.getElementById('printing-message').classList.add('hidden');
+                
+                // Limpiar inputs
+                quantityInput.value = 1;
+                descriptionInput.value = "";
+                typeSelect.value = 'B/N';
+                window.calculatePrintTotalInModal();
+            }, 3000); // Muestra el mensaje por 3 segundos
+        };
+        
+        window.showPrintControls = () => {
+            document.getElementById('pc-controls-container').classList.add('hidden');
+            document.getElementById('print-controls').classList.remove('hidden');
+            document.getElementById('printing-message').classList.add('hidden'); 
+            
+            // Forzar recálculo para asegurar que el total sea correcto al abrir
+            document.getElementById('quantity-input').value = 1;
+            document.getElementById('description-input').value = "";
+            document.getElementById('print-type-select').value = 'B/N'; // Default a B/N
+            window.calculatePrintTotalInModal();
+        };
+
+        window.showPCControls = () => {
+            document.getElementById('pc-controls-container').classList.remove('hidden');
+            document.getElementById('print-controls').classList.add('hidden');
+            document.getElementById('printing-message').classList.add('hidden');
+            // Re-evaluar qué botones de PC se muestran (occupied/free/locked)
+            openModal(currentComputerId); 
+        };
+
+
+        // --- LÓGICA DE TEMPORIZADORES Y MODAL ---
+
+        const updateTimeAndCostDisplay = (startTime) => {
+            if (!startTime) return;
+            const now = Date.now();
+            const elapsedMs = now - startTime;
+
+            const printCost = computerStates[currentComputerId].sessionPrintCost.toFixed(2);
+
+            document.getElementById('time-display').textContent = msToHMS(elapsedMs);
+            document.getElementById('cost-display').textContent = `$${calculateCost(elapsedMs)}`;
+            document.getElementById('session-print-cost-display').textContent = `$${printCost}`; // Mostrar costo acumulado
+            
+            const cardTimeEl = document.getElementById(`card-time-${currentComputerId}`);
+            if (cardTimeEl) { cardTimeEl.textContent = msToHMS(elapsedMs); }
+        };
+
+        const startTimer = (id, startTime) => {
+            if (timers[id]) {
+                clearInterval(timers[id]);
+            }
+            const tick = () => {
+                const elapsedMs = Date.now() - startTime;
+                const cardTimeEl = document.getElementById(`card-time-${id}`);
+                if (cardTimeEl) cardTimeEl.textContent = msToHMS(elapsedMs);
+                if (id === currentComputerId) { updateTimeAndCostDisplay(startTime); }
+            };
+            timers[id] = setInterval(tick, 1000);
+        };
+
+        const stopTimer = (id) => {
+            if (timers[id]) {
+                clearInterval(timers[id]);
+                delete timers[id];
+            }
+        };
+
+        const openModal = (id) => {
+            currentComputerId = id;
+            const modal = document.getElementById('session-modal');
+            const title = document.getElementById('modal-title');
+            const occupiedControls = document.getElementById('occupied-controls');
+            const freeOrLockedControls = document.getElementById('free-or-locked-controls');
+            const checkoutView = document.getElementById('checkout-view');
+            
+            const currentState = computerStates[id];
+            const status = currentState ? currentState.status : 'free';
+
+            // Ocultar mensajes temporales al abrir
+            document.getElementById('printing-message').classList.add('hidden');
+            document.getElementById('print-controls').classList.add('hidden');
+            document.getElementById('pc-controls-container').classList.remove('hidden');
+
+            title.innerHTML = `PC ${id} - Gestión de Sesión <span class="text-sm font-normal text-gray-500">(${status.toUpperCase()})</span>`;
+            checkoutView.classList.add('hidden'); 
+
+            if (status === 'occupied') {
+                occupiedControls.classList.remove('hidden');
+                freeOrLockedControls.classList.add('hidden');
+                if (currentState.startTime) { updateTimeAndCostDisplay(currentState.startTime); }
+            } else {
+                occupiedControls.classList.add('hidden');
+                freeOrLockedControls.classList.remove('hidden');
+                
+                // Configuración de botones de Libre/Bloqueada
+                const startBtn = document.getElementById('start-session-btn');
+                const lockUnlockBtn = document.getElementById('lock-unlock-btn');
+                const pcStatusMessage = document.getElementById('pc-status-message');
+                const lockText = document.getElementById('lock-text');
+                const lockIcon = document.getElementById('lock-icon');
+
+
+                if (status === 'free') {
+                    pcStatusMessage.textContent = "Esta computadora está libre y lista para usarse.";
+                    startBtn.disabled = false;
+                    startBtn.classList.remove('disabled:bg-gray-400');
+                    lockText.textContent = 'Bloquear PC (Mantenimiento)';
+                    lockUnlockBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                    lockUnlockBtn.classList.add('bg-amber-600', 'hover:bg-amber-700', 'text-white');
+                    lockUnlockBtn.onclick = lockComputer;
+                    lockIcon.textContent = '🔒';
+
+                } else if (status === 'locked') {
+                    pcStatusMessage.textContent = "Esta computadora está bloqueada y fuera de servicio.";
+                    startBtn.disabled = true;
+                    startBtn.classList.add('disabled:bg-gray-400');
+                    lockText.textContent = 'Desbloquear PC';
+                    lockUnlockBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+                    lockUnlockBtn.classList.add('bg-green-600', 'hover:bg-green-700', 'text-white');
+                    lockUnlockBtn.onclick = unlockComputer;
+                    lockIcon.textContent = '🔓';
+                }
+            }
+            
+            modal.classList.remove('modal-hidden');
+            modal.classList.add('modal-visible');
+            document.getElementById('modal-content').classList.remove('scale-95');
+
+            // Asignar el listener al botón de impresión
+            document.getElementById('open-print-btn').onclick = window.showPrintControls;
+        };
+
+        const closeModal = () => {
+            const modal = document.getElementById('session-modal');
+            document.getElementById('modal-content').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('modal-hidden');
+                modal.classList.remove('modal-visible');
+                currentComputerId = null;
+                renderComputers(); 
+            }, 300);
+        };
+
+        // --- LÓGICA DE ACCIONES DE PC ---
+
+        const updateComputerStatus = (id, status, startTime = null) => {
+            computerStates[id].status = status;
+            computerStates[id].startTime = startTime;
+            
+            // Si el estado cambia a libre, reseteamos el costo de impresión acumulado
+            if (status === 'free') {
+                computerStates[id].sessionPrintCost = 0.00;
+            }
+
+            if (status === 'occupied' && startTime) {
+                startTimer(id, startTime);
+            } else {
+                stopTimer(id);
+            }
+            saveState();
+            renderComputers();
+        };
+        
+        const startSession = () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'free') return;
+            
+            // El sessionPrintCost ya fue reseteado si la PC estaba libre.
+            updateComputerStatus(currentComputerId, 'occupied', Date.now());
+            closeModal();
+        };
+
+        const stopSession = () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'occupied') return;
+            const currentState = computerStates[currentComputerId];
+            const startTime = currentState.startTime;
+
+            if (startTime) {
+                const elapsedMs = Date.now() - startTime;
+                const pcCost = parseFloat(calculateCost(elapsedMs));
+                const printCost = parseFloat(currentState.sessionPrintCost);
+                const grandTotal = (pcCost + printCost).toFixed(2);
+
+                // --- PREPARAR VISTA DE COBRO FINAL ---
+                
+                // 1. Ocultar y mostrar paneles
+                document.getElementById('occupied-controls').classList.add('hidden');
+                document.getElementById('checkout-view').classList.remove('hidden');
+
+                // 2. Calcular e inyectar valores
+                document.getElementById('checkout-time').textContent = msToHMS(elapsedMs);
+                document.getElementById('grand-total-cost').textContent = `$${grandTotal}`;
+                
+                // Detalle de impresiones
+                const checkoutPrintDetailEl = document.getElementById('checkout-print-detail');
+                
+                checkoutPrintDetailEl.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-medium text-gray-700">Costo de Renta (PC):</span>
+                        <span class="font-mono text-xl font-bold text-gray-800">$${pcCost.toFixed(2)}</span>
+                    </div>
+                `;
+                
+                if (printCost > 0) {
+                    checkoutPrintDetailEl.innerHTML += `
+                        <div class="flex justify-between items-center pt-1">
+                            <span class="text-sm font-medium text-gray-700">Costo de Impresiones:</span>
+                            <span class="font-mono text-xl font-bold text-gray-800 text-red-500">$${printCost.toFixed(2)}</span>
+                        </div>
+                    `;
+                } else {
+                     checkoutPrintDetailEl.innerHTML += `
+                        <div class="text-sm text-gray-500 pt-1">No se registraron impresiones en esta sesión.</div>
+                    `;
+                }
+
+                // 3. Actualizar el estado a libre (esto detiene el timer y resetea sessionPrintCost)
+                updateComputerStatus(currentComputerId, 'free', null);
+            }
+        };
+
+        const lockComputer = () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'free') return;
+            updateComputerStatus(currentComputerId, 'locked');
+            closeModal();
+        };
+
+        const unlockComputer = () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'locked') return;
+            updateComputerStatus(currentComputerId, 'free');
+            closeModal();
+        };
+        
+        // --- INICIALIZACIÓN DE LA APLICACIÓN ---
+        
+        const initializeApp = () => {
+            loadAndInitializeState();
+            
+            document.getElementById('close-modal-btn').onclick = closeModal;
+            document.getElementById('start-session-btn').onclick = startSession;
+            document.getElementById('stop-session-btn').onclick = stopSession;
+        };
+
+        window.onload = initializeApp;
+
+    </script>
+</body>
+</html>
